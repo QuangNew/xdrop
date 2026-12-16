@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#c7e6ff">
+  <title>XDrop – Tải video, ảnh và GIF từ X (Twitter)</title>
+  <meta name="description" content="Dán tối đa 5 liên kết bài đăng công khai trên X (Twitter) để tải video, ảnh và GIF. Chọn chất lượng hoặc bật tải nhanh.">
+  <link rel="icon" href="/bird.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://video.twimg.com" crossorigin>
+  <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/fonts/inter-vi.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/theme.js"></script>
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <svg xmlns="http://www.w3.org/2000/svg" class="symbols" aria-hidden="true">
+    <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.25"/><path d="M9.4 9a2.65 2.65 0 0 1 5.25.5c0 2-2.65 2.2-2.65 4M12 16.8v.1"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M20.8 14a9.2 9.2 0 0 1-10.9-11A9.15 9.15 0 1 0 20.8 14Z"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+    <symbol id="link" viewBox="0 0 24 24"><path d="m9.5 14.5 5-5m-6 1L6 13a4.25 4.25 0 0 0 6 6l2.5-2.5m1-3L18 11a4.25 4.25 0 0 0-6-6L9.5 7.5" transform="translate(-1.8 -1.8) scale(1.15)"/></symbol>
+    <symbol id="clipboard" viewBox="0 0 24 24"><path d="M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3"/><rect x="9" y="2.5" width="6" height="5" rx="1.5"/></symbol>
+    <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></symbol>
+    <symbol id="bolt" viewBox="0 0 24 24"><path d="m14 2-11 12h8l-1 8 11-12h-8z"/></symbol>
+    <symbol id="slider" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="stack" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  </svg>
+  <div class="sky" aria-hidden="true">
+    <div class="stars"></div>
+    <div class="clouds"></div>
+    <div class="hills"></div>
+  </div>
+  <header>
+    <div class="brand"><img src="/bird.svg" alt="" width="43" height="38">XDrop</div>
+    <div class="nav">
+      <button type="button" id="guide"><svg><use href="#help"/></svg>Hướng dẫn</button>
+      <span class="separator"></span>
+      <button type="button" id="theme" aria-label="Chế độ tối" title="Chế độ tối"><svg><use href="#moon"/></svg></button>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <h1>Tải xuống từ <svg class="x-logo" role="img" aria-label="X" viewBox="0 0 24 24"><path d="M18.9 2H22l-7.1 8.2L23.25 22H16.7l-5.15-7.15L5.3 22H2.15l7.95-9.1L2.1 2h6.7l4.7 6.45zM17.65 20H19.5L7.75 3.9H5.8z"/></svg></h1>
+      <p>Lưu video, ảnh và GIF từ X&nbsp;(Twitter) về thiết bị của bạn.</p>
+    </div>
+
+    <form id="form" class="panel" novalidate>
+      <div class="entry">
+        <div class="field">
+          <svg class="chain" aria-hidden="true"><use href="#link"/></svg>
+          <textarea aria-label="Liên kết bài đăng" id="links" rows="1" placeholder="Dán liên kết bài đăng" spellcheck="false" inputmode="url" autocapitalize="off" autocomplete="off" maxlength="16384"></textarea>
+          <button type="button" id="clear" hidden aria-label="Xóa liên kết"><svg><use href="#close"/></svg></button>
+          <button type="button" id="paste"><svg><use href="#clipboard"/></svg>Dán</button>
+        </div>
+        <button class="primary" id="submit"><svg><use href="#down"/></svg>Tải xuống</button>
+      </div>
+      <div class="settings">
+        <label class="quick">
+          <svg class="bolt"><use href="#bolt"/></svg>Tải nhanh
+          <input id="quick" type="checkbox" role="switch">
+        </label>
+        <label class="quality">
+          <svg><use href="#slider"/></svg>
+          <span id="preference">Mặc định (1080p)</span>
+          <svg class="chevron"><use href="#chevron"/></svg>
+          <select id="quality" aria-label="Chất lượng video">
+            <option value="default">Mặc định (1080p)</option>
+            <option value="high">Cao nhất</option>
+            <option value="low">Thấp nhất</option>
+          </select>
+        </label>
+      </div>
+    </form>
+    <div class="message" id="message" role="status" aria-live="polite">
+      <svg><use href="#stack"/></svg>
+      <span>Hỗ trợ tối đa 5 liên kết cùng lúc</span>
+    </div>
+    <section id="results" class="panel" aria-label="Kết quả tải" hidden>
+      <div class="result-header">
+        <h2 id="count" aria-live="polite">Đang tìm tệp…</h2>
+        <button type="button" id="all" hidden><svg><use href="#down"/></svg><span id="all-label">Tải tất cả</span></button>
+      </div>
+      <div id="list"></div>
+    </section>
+  </main>
+
+  <dialog id="instructions" class="panel" aria-labelledby="guide-title">
+    <div class="result-header">
+      <h2 id="guide-title">Hướng dẫn tải</h2>
+      <button type="button" id="dismiss" aria-label="Đóng"><svg><use href="#close"/></svg></button>
+    </div>
+    <ol>
+      <li>Trên X, chọn <b>Chia sẻ → Sao chép liên kết</b> ở một bài đăng công khai.</li>
+      <li>Nhấn <b>Dán</b> hoặc dán trực tiếp vào ô. Bạn có thể dán tối đa 5 liên kết cùng lúc. Nếu bàn phím lưu nhiều mục riêng, hãy dán từng mục.</li>
+      <li>Nhấn <b>Tải xuống</b>, chọn chất lượng rồi tải từng tệp hoặc nhấn <b>Tải tất cả</b> để tải lần lượt theo thứ tự liên kết.</li>
+    </ol>
+    <h3><svg class="bolt"><use href="#bolt"/></svg>Tải nhanh</h3>
+    <p>Bật công tắc để tự động tải từng tệp riêng ngay khi dán. Nếu trình duyệt hỏi, hãy cho phép tải nhiều tệp. Bạn cũng có thể nhấn nút tải cạnh từng tệp còn thiếu.</p>
+    <p>Mức mặc định ưu tiên 1080p, hoặc bản cao nhất dưới 1080p nếu có. Ảnh được lưu ở kích thước gốc. GIF trên X được lưu dưới dạng MP4.</p>
+    <p>Giữ tab mở để trang tiếp tục khi có mạng. Nếu một tệp bị ngắt, bạn có thể tải lại riêng tệp đó.</p>
+    <p class="minor">Chỉ tải nội dung bạn có quyền lưu và sử dụng.</p>
+  </dialog>
+</body>
+</html>

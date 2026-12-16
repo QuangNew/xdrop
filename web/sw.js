@@ -1,0 +1,90 @@
+// Intercept only XDrop's download and transfer status requests. The CDN bytes
+// flow directly into the browser download manager with stream backpressure.
+const active = new Map()
+
+self.addEventListener('install', event => event.waitUntil(self.skipWaiting()))
+self.addEventListener('activate', event => event.waitUntil(self.clients.claim()))
+
+function mediaURL(raw) {
+  try {
+    const url = new URL(raw)
+    if (url.username || url.password || url.protocol !== 'https:') return
+    if (url.host === 'video.twimg.com' && url.pathname.endsWith('.mp4')) return url
+    if (url.host === 'pbs.twimg.com' && url.pathname.startsWith('/media/')) return url
+  } catch {}
+}
+
+async function fromCDN(source, parts, finish) {
+  const abort = new AbortController()
+  const timer = setTimeout(() => abort.abort(), 5000)
+  let res
+  try {
+    res = await fetch(source, {
+      signal: abort.signal, mode: 'cors', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer'
+    })
+  } finally {
+    clearTimeout(timer)
+  }
+  const type = res.headers.get('Content-Type')?.split(';')[0].toLowerCase()
+  const ext = { 'video/mp4': 'mp4', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif' }[type]
+  if (res.status !== 200 || !ext || !res.body) {
+    abort.abort()
+    throw new Error('Media unavailable')
+  }
+  const [, post, index, quality] = parts
+  const name = 'X_' + post + '_' + index + (quality === '0' ? '' : '_' + quality + 'p') + '.' + ext
+  const headers = new Headers({
+    'Content-Type': 'application/octet-stream',
+    'Content-Disposition': 'attachment; filename="' + name + '"',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff'
+  })
+  const size = res.headers.get('Content-Length')
+  if (size) headers.set('Content-Length', size)
+  const stream = new TransformStream()
+  res.body.pipeTo(stream.writable).then(() => finish('sent'), () => finish('failed'))
+  return new Response(stream.readable, { headers })
+}
+
+async function report(status, request) {
+  let timer
+  const heartbeat = new Promise(resolve => { timer = setTimeout(() => resolve('sending'), 10000) })
+  const value = await Promise.race([status, heartbeat])
+  clearTimeout(timer)
+  if (value === 'proxy') return fetch(request)
+  return new Response(value, { headers: { 'Cache-Control': 'no-store' } })
+}
+
+self.addEventListener('fetch', event => {
+  const request = event.request
+  const url = new URL(request.url)
+  if (url.origin !== self.location.origin || request.method !== 'GET') return
+  if (url.pathname.startsWith('/api/transfers/')) {
+    const status = active.get(url.pathname.split('/').at(-1))
+    if (status) event.respondWith(report(status, request))
+    return
+  }
+  const parts = /^\/download\/(\d{1,20})\/([1-4])\/(\d{1,5})$/.exec(url.pathname)
+  const id = url.searchParams.get('transfer')
+  if (!parts || !/^[a-f0-9]{32}$/.test(id) || request.headers.has('Range')) return
+  const source = mediaURL(url.searchParams.get('src'))
+  if (!source) return
+
+  let finish
+  const result = new Promise(resolve => { finish = resolve })
+  active.set(id, result)
+  event.waitUntil(result.then(() => {
+    setTimeout(() => active.delete(id), 60000)
+  }))
+  event.respondWith(fromCDN(source, parts, finish).catch(() => {
+    if (url.searchParams.get('directOnly') === '1') {
+      finish('failed')
+      return new Response(null, { status: 502 })
+    }
+    // No headers committed yet. Use the server's own validated media lookup.
+    active.delete(id)
+    finish('proxy')
+    url.searchParams.delete('src')
+    return fetch(url)
+  }))
+})

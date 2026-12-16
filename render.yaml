@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: xdrop
+    runtime: go
+    plan: free
+    buildCommand: go build -trimpath -o xdrop .
+    startCommand: ADDR="0.0.0.0:${PORT:-10000}" ./xdrop
+    healthCheckPath: /
+    envVars:
+      - key: XDROP_DIRECT_ONLY
+        value: "1"
