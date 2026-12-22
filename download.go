@@ -45,6 +45,7 @@ func (s *server) open(ctx context.Context, o option, partial, validator string) 
 	if err != nil {
 		return nil, errFile
 	}
+	req.Header.Set("User-Agent", userAgent)
 	if byteRange.MatchString(partial) {
 		req.Header.Set("Range", partial)
 		if validator != "" {

@@ -1,14 +1,34 @@
-// Capture only post links, including X's /i/web/status and /i/status shares.
-const pattern = /(?:^|[^\p{L}\d_@./:-])((?:https?:\/\/)?(?:(?:mobile|www|m)\.)?(?:twitter|x)\.com\/(?:i\/web\/|[\w]{1,15}\/)?status(?:es)?\/([1-9]\d{0,19}))(?=$|[^\p{L}\d_-])/giu
+// Capture post links from X/Twitter and common embed/mirror wrappers, including /i/web/status and /i/status shares.
+const host = '(?:(?:(?:mobile|www|m)\\.)?(?:twitter|x)\\.com|(?:(?:www|mobile|m|d|g|c)\\.)?(?:(?:fxtwitter|vxtwitter|fixupx|fixvx|twittpr|pxtwitter|girlcockx|xcancel)\\.com|nitter\\.net))'
+const pathPart = '(?:i\\/web\\/|[\\w]{1,15}\\/)?status(?:es)?\\/([1-9]\\d{0,19})'
+const pattern = new RegExp(
+  `(?:(?:^|[^\\p{L}\\d_])(https?:\\/\\/${host}\\/${pathPart})|(?:^|[^\\p{L}\\d_@./:-])(${host}\\/${pathPart}))(?=$|[^\\p{L}\\d_-])`,
+  'giu'
+)
+const shortPattern = /(?:(?:^|[^\p{L}\d_])(https?:\/\/t\.co\/([A-Za-z0-9]{4,20}))|(?:^|[^\p{L}\d_@./:-])(t\.co\/([A-Za-z0-9]{4,20})))(?=$|[^\p{L}\d_-])/giu
 
 export function parseLinks(text) {
   const posts = new Map()
-  for (const [, link, id] of text.matchAll(pattern)) {
+  for (const m of text.matchAll(pattern)) {
+    const link = m[1] || m[3]
+    const id = m[2] || m[4]
     if (posts.has(id)) continue
     posts.set(id, { id, url: link.replace(/^(?:https?:\/\/)?/i, 'https://') })
     if (posts.size === 5) break
   }
   return [...posts.values()]
+}
+
+export function parseShortLinks(text) {
+  const codes = new Map()
+  for (const m of text.matchAll(shortPattern)) {
+    const link = m[1] || m[3]
+    const code = m[2] || m[4]
+    if (codes.has(code)) continue
+    codes.set(code, { code, url: link.replace(/^(?:https?:\/\/)?/i, 'https://') })
+    if (codes.size === 5) break
+  }
+  return [...codes.values()]
 }
 
 // The API returns available files in descending order by short edge.

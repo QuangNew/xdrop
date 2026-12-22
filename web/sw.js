@@ -16,7 +16,7 @@ function mediaURL(raw) {
 
 async function fromCDN(source, parts, finish) {
   const abort = new AbortController()
-  const timer = setTimeout(() => abort.abort(), 5000)
+  const timer = setTimeout(() => abort.abort(), 15000)
   let res
   try {
     res = await fetch(source, {
@@ -64,7 +64,7 @@ self.addEventListener('fetch', event => {
     if (status) event.respondWith(report(status, request))
     return
   }
-  const parts = /^\/download\/(\d{1,20})\/([1-4])\/(\d{1,5})$/.exec(url.pathname)
+  const parts = /^\/download\/(\d{1,20})\/([1-9]\d?)\/(\d{1,5})$/.exec(url.pathname)
   const id = url.searchParams.get('transfer')
   if (!parts || !/^[a-f0-9]{32}$/.test(id) || request.headers.has('Range')) return
   const source = mediaURL(url.searchParams.get('src'))

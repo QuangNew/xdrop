@@ -1,9 +1,27 @@
 import { requestWithTimeout, waitForNetwork } from './network.mjs'
 
+let swReady = null
 if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('/sw.js').catch(() => {
-    // Without a worker the same URL streams from Go.
+  swReady = navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).catch(() => null)
+}
+
+async function waitForController(signal) {
+  if (!('serviceWorker' in navigator)) return false
+  if (navigator.serviceWorker.controller) return true
+  if (!swReady) return false
+  await new Promise(resolve => {
+    const done = () => {
+      clearTimeout(timer)
+      navigator.serviceWorker.removeEventListener('controllerchange', done)
+      signal.removeEventListener('abort', done)
+      resolve()
+    }
+    const timer = setTimeout(done, 2500)
+    navigator.serviceWorker.addEventListener('controllerchange', done)
+    signal.addEventListener('abort', done)
+    swReady.then(() => { if (navigator.serviceWorker.controller) done() })
   })
+  return Boolean(navigator.serviceWorker.controller)
 }
 
 async function check(id, signal) {
@@ -20,6 +38,10 @@ export async function sendFile({ key, src, directOnly }, signal, progress) {
     await waitForNetwork(6000, signal)
   }
   if (signal.aborted) throw signal.reason
+  if (src && !navigator.serviceWorker?.controller) {
+    await waitForController(signal)
+    if (signal.aborted) throw signal.reason
+  }
   if (directOnly && (!src || !navigator.serviceWorker?.controller)) return 'open-original'
   const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
   const frame = document.createElement('iframe')

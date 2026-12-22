@@ -1,5 +1,5 @@
-import { parseLinks, choose, clipboardText } from './links.mjs'
-import { readPost, preparePosts } from './network.mjs'
+import { parseLinks, parseShortLinks, choose, clipboardText } from './links.mjs'
+import { readPost, preparePosts, resolveShortLink } from './network.mjs'
 import { sendFile } from './download.mjs'
 
 const $ = id => document.getElementById(id)
@@ -86,6 +86,7 @@ function syncField() {
   if (!autoSize) fitLinks()
 }
 function reset() {
+  resolveController?.abort()
   batch?.controller.abort()
   batch = null
   quality.disabled = false
@@ -101,9 +102,46 @@ $('clear').onclick = () => {
   field.focus()
 }
 
+let batch, resolveController
+
+async function expandShortLinks(text, submit, auto) {
+  const shorts = parseShortLinks(text)
+  if (!shorts.length) return
+  resolveController?.abort()
+  resolveController = new AbortController()
+  const { signal } = resolveController
+  notice('Đang mở rộng liên kết t.co…')
+  const resolved = await Promise.all(shorts.map(s => resolveShortLink(s.code, signal).catch(() => null)))
+  if (signal.aborted) return
+  const urls = resolved.filter(Boolean).map(r => r.url)
+  if (!urls.length) {
+    notice('Không tìm thấy liên kết bài đăng X hoặc Twitter.', true)
+    return
+  }
+  const posts = parseLinks(urls.join('\n'))
+  if (!posts.length) {
+    notice('Không tìm thấy liên kết bài đăng X hoặc Twitter.', true)
+    return
+  }
+  field.value = posts.map(p => p.url).join('\n')
+  syncField()
+  if (submit) processPosts(posts, auto)
+  else {
+    reset()
+    preparePosts(posts)
+  }
+}
+
 function paste(text) {
   const incoming = parseLinks(text)
   if (!incoming.length) {
+    syncField()
+    if (parseShortLinks(text).length) {
+      field.value = text.trim()
+      syncField()
+      expandShortLinks(text, quick.checked, quick.checked)
+      return
+    }
     notice('Không tìm thấy liên kết bài đăng X hoặc Twitter.', true)
     return
   }
@@ -156,6 +194,10 @@ $('form').onsubmit = e => {
   e.preventDefault()
   const posts = parseLinks(field.value)
   if (!posts.length) {
+    if (parseShortLinks(field.value).length) {
+      expandShortLinks(field.value, true, quick.checked)
+      return
+    }
     notice('Hãy dán liên kết bài đăng từ x.com hoặc twitter.com.', true)
     field.focus()
     return

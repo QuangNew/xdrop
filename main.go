@@ -36,6 +36,9 @@ type server struct {
 	transfers  map[string]*transfer
 	lookups    chan struct{}
 	downloads  chan struct{}
+	guestMu    sync.Mutex
+	guestToken string
+	guestExp   time.Time
 }
 
 func newServer() *server {
@@ -90,7 +93,7 @@ func (s *server) lookup(ctx context.Context, id string) (*post, error) {
 	s.mu.Unlock()
 
 	// A cancelled caller must not cancel another caller's shared request.
-	fetchCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	fetchCtx, cancel := context.WithTimeout(context.Background(), 22*time.Second)
 	defer cancel()
 	e.post, e.err = s.fetchPost(fetchCtx, id)
 	ttl := 10 * time.Minute
@@ -189,6 +192,7 @@ func (s *server) handler() http.Handler {
 		panic(err)
 	}
 	mux.HandleFunc("GET /api/posts/{id}", s.api)
+	mux.HandleFunc("GET /api/resolve/{code}", s.resolveShort)
 	if !s.directOnly {
 		mux.HandleFunc("GET /download/{id}/{index}/{quality}", s.download)
 	}

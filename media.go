@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +13,12 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
+)
+
+const (
+	userAgent = "XDrop/1.0"
+	maxMedia  = 16
 )
 
 var (
@@ -23,6 +29,7 @@ var (
 	errProvider    = errors.New("Không lấy được dữ liệu từ X. Vui lòng thử lại sau.")
 	errBusy        = errors.New("Có quá nhiều yêu cầu. Vui lòng thử lại sau ít giây.")
 	errFile        = errors.New("Không tải được tệp này. Hãy tải lại thông tin bài đăng.")
+	errProtected   = errors.New("protected")
 )
 
 type post struct {
@@ -46,13 +53,17 @@ type option struct {
 	Key       string `json:"key"`
 	URL       string `json:"src"`
 	bitrate   int
+	preferred bool
 }
 
 type format struct {
-	URL     string
-	Bitrate int
-	Width   int
-	Height  int
+	URL         string
+	Bitrate     int    `json:"bitrate"`
+	BitRate     int    `json:"bit_rate"`
+	ContentType string `json:"content_type"`
+	Codec       string `json:"codec"`
+	Width       int
+	Height      int
 }
 
 type attachment struct {
@@ -66,80 +77,155 @@ type attachment struct {
 	Variants  []format
 }
 
-type fxPost struct {
-	ID     string
-	Author struct {
-		ScreenName string `json:"screen_name"`
-		Protected  bool
+type articleMediaInfo struct {
+	TypeName     string `json:"__typename"`
+	OrigURL      string `json:"original_img_url"`
+	OrigWidth    int    `json:"original_img_width"`
+	OrigHeight   int    `json:"original_img_height"`
+	DurationMS   int    `json:"duration_millis"`
+	Variants     []format
+	PreviewImage struct {
+		OrigURL string `json:"original_img_url"`
+	} `json:"preview_image"`
+}
+
+type articleMediaItem struct {
+	MediaInfo articleMediaInfo `json:"media_info"`
+}
+
+type articleData struct {
+	CoverMedia    *articleMediaItem  `json:"cover_media"`
+	MediaEntities []articleMediaItem `json:"media_entities"`
+}
+
+func (a *articleData) toAttachments() []attachment {
+	if a == nil {
+		return nil
 	}
-	Media struct {
-		All    []attachment
-		Photos []attachment
-		Videos []attachment
+	var items []articleMediaItem
+	if a.CoverMedia != nil {
+		items = append(items, *a.CoverMedia)
 	}
-	Quote *fxPost
+	items = append(items, a.MediaEntities...)
+	var out []attachment
+	for _, it := range items {
+		mi := it.MediaInfo
+		switch mi.TypeName {
+		case "ApiImage":
+			if mi.OrigURL != "" {
+				out = append(out, attachment{
+					Type:   "photo",
+					URL:    mi.OrigURL,
+					Width:  mi.OrigWidth,
+					Height: mi.OrigHeight,
+				})
+			}
+		case "ApiVideo", "ApiGif":
+			kind := "video"
+			if mi.TypeName == "ApiGif" {
+				kind = "gif"
+			}
+			out = append(out, attachment{
+				Type:      kind,
+				Thumbnail: mi.PreviewImage.OrigURL,
+				Duration:  float64(mi.DurationMS) / 1000.0,
+				Variants:  mi.Variants,
+			})
+		}
+	}
+	return out
 }
 
 func (s *server) fetchPost(ctx context.Context, id string) (*post, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.fxtwitter.com/status/"+id, nil)
-	if err != nil {
-		return nil, err
+	// 1. Primary: FxTwitter (fast, Cloudflare-cached, multi-resolution).
+	fxCtx, fxCancel := context.WithTimeout(ctx, 8*time.Second)
+	p, fxErr := s.fetchFxTwitter(fxCtx, id)
+	fxCancel()
+	if fxErr == nil && p != nil && len(p.Media) > 0 {
+		return p, nil
 	}
-	req.Header.Set("Accept", "application/json")
-	res, err := s.client.Do(req)
-	if err != nil {
-		return nil, errProvider
-	}
-	defer res.Body.Close()
-	var data struct {
-		Code  int
-		Tweet *fxPost
-	}
-	if res.StatusCode == http.StatusOK {
-		if json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&data) != nil {
-			return nil, errProvider
-		}
-	} else {
-		data.Code = res.StatusCode
-	}
-	switch data.Code {
-	case 404:
+	if errors.Is(fxErr, errProtected) {
 		return nil, errUnavailable
-	case 401, 403:
-		return nil, errProvider
-	case 429:
+	}
+
+	// 2. Resilient parallel fallback: Direct X Guest GraphQL + VxTwitter.
+	// GraphQL recovers card/poll/VMAP videos, articles, and FxTwitter outages;
+	// VxTwitter recovers sensitive/age-gated posts where both FxTwitter and guest GraphQL fail.
+	type result struct {
+		post *post
+		err  error
+	}
+	gqlCh := make(chan result, 1)
+	vxCh := make(chan result, 1)
+
+	fbCtx, fbCancel := context.WithCancel(ctx)
+	defer fbCancel()
+
+	go func() {
+		c, cancel := context.WithTimeout(fbCtx, 10*time.Second)
+		defer cancel()
+		gp, ge := s.fetchGraphQL(c, id)
+		gqlCh <- result{gp, ge}
+	}()
+	go func() {
+		c, cancel := context.WithTimeout(fbCtx, 8*time.Second)
+		defer cancel()
+		vp, ve := s.fetchVxTwitter(c, id)
+		vxCh <- result{vp, ve}
+	}()
+
+	gqlRes := <-gqlCh
+	if gqlRes.err == nil && gqlRes.post != nil && len(gqlRes.post.Media) > 0 {
+		return gqlRes.post, nil
+	}
+	if errors.Is(gqlRes.err, errProtected) {
+		return nil, errUnavailable
+	}
+
+	vxRes := <-vxCh
+	if vxRes.err == nil && vxRes.post != nil && len(vxRes.post.Media) > 0 {
+		return vxRes.post, nil
+	}
+
+	// Reconcile errors when all three providers yielded no downloadable media.
+	if errors.Is(fxErr, errEmpty) || errors.Is(gqlRes.err, errEmpty) || errors.Is(vxRes.err, errEmpty) {
+		return nil, errEmpty
+	}
+	if errors.Is(gqlRes.err, errUnavailable) {
+		return nil, errUnavailable
+	}
+	if errors.Is(fxErr, errUnavailable) {
+		return nil, errUnavailable
+	}
+	if errors.Is(fxErr, errBusy) || errors.Is(gqlRes.err, errBusy) || errors.Is(vxRes.err, errBusy) {
 		return nil, errBusy
-	case 200:
-	default:
-		return nil, errProvider
 	}
-	tweet := data.Tweet
-	if tweet == nil || tweet.ID != id || tweet.Author.Protected {
-		return nil, errUnavailable
-	}
-	p := &post{ID: id, Author: tweet.Author.ScreenName}
-	for _, t := range []*fxPost{tweet, tweet.Quote} {
-		if t == nil || t.Author.Protected {
-			continue
-		}
-		files := t.Media.All
-		if len(files) == 0 {
-			files = append(t.Media.Photos, t.Media.Videos...)
-		}
+	return nil, errProvider
+}
+
+func buildPost(id, author string, groups ...[]attachment) (*post, error) {
+	p := &post{ID: id, Author: author}
+	for _, files := range groups {
+		seen := make(map[string]bool)
 		for _, src := range files {
 			item := src.toMedia()
 			if len(item.Options) == 0 {
 				continue
 			}
+			sig := item.Options[0].URL
+			if seen[sig] {
+				continue
+			}
+			seen[sig] = true
 			for i, opt := range item.Options {
 				item.Options[i].Key = fmt.Sprintf("%s/%d/%d", id, len(p.Media)+1, opt.Quality)
 			}
 			p.Media = append(p.Media, item)
-			if len(p.Media) == 4 {
+			if len(p.Media) == maxMedia {
 				break
 			}
 		}
-		if len(p.Media) != 0 {
+		if len(p.Media) > 0 {
 			return p, nil
 		}
 	}
@@ -147,7 +233,7 @@ func (s *server) fetchPost(ctx context.Context, id string) (*post, error) {
 }
 
 func cdnURL(raw, host string) *url.URL {
-	u, err := url.Parse(raw)
+	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Scheme != "https" || u.Host != host || u.User != nil || len(raw) > 4096 {
 		return nil
 	}
@@ -165,9 +251,28 @@ func thumbnail(raw string) string {
 	return u.String()
 }
 
+func isPreferredCodec(u *url.URL, codec string) bool {
+	c := strings.ToLower(codec)
+	if strings.Contains(c, "av01") || strings.Contains(c, "vp9") || strings.Contains(c, "hev") {
+		return false
+	}
+	p := strings.ToLower(u.Path)
+	if strings.Contains(p, "/av01/") || strings.Contains(p, "/vp9/") || strings.Contains(p, "/hev1/") {
+		return false
+	}
+	return true
+}
+
 func (a attachment) toMedia() media {
-	item := media{Type: a.Type, Preview: thumbnail(a.Thumbnail), Duration: a.Duration}
-	switch a.Type {
+	kind := strings.ToLower(a.Type)
+	switch kind {
+	case "image":
+		kind = "photo"
+	case "animated_gif":
+		kind = "gif"
+	}
+	item := media{Type: kind, Preview: thumbnail(a.Thumbnail), Duration: a.Duration}
+	switch kind {
 	case "photo":
 		u := cdnURL(a.URL, "pbs.twimg.com")
 		if u == nil || !strings.HasPrefix(u.Path, "/media/") {
@@ -176,7 +281,7 @@ func (a attachment) toMedia() media {
 		q := u.Query()
 		ext := strings.ToLower(strings.TrimPrefix(path.Ext(u.Path), "."))
 		if ext == "" {
-			ext = q.Get("format")
+			ext = strings.ToLower(q.Get("format"))
 		}
 		switch ext {
 		case "jpg", "png", "webp", "jpeg", "gif":
@@ -189,8 +294,12 @@ func (a attachment) toMedia() media {
 		item.Options = []option{{Width: a.Width, Height: a.Height, Extension: ext, URL: u.String()}}
 	case "video", "gif":
 		byQuality := make(map[int]option)
-		formats := append(a.Formats, a.Variants...)
-		formats = append(formats, format{URL: a.URL, Width: a.Width, Height: a.Height})
+		formats := make([]format, 0, len(a.Formats)+len(a.Variants)+1)
+		formats = append(formats, a.Formats...)
+		formats = append(formats, a.Variants...)
+		if a.URL != "" {
+			formats = append(formats, format{URL: a.URL, Width: a.Width, Height: a.Height})
+		}
 		for _, f := range formats {
 			u := cdnURL(f.URL, "video.twimg.com")
 			if u == nil || !strings.HasSuffix(u.Path, ".mp4") {
@@ -201,9 +310,24 @@ func (a attachment) toMedia() media {
 				f.Width, _ = strconv.Atoi(match[1])
 				f.Height, _ = strconv.Atoi(match[2])
 			}
+			br := f.Bitrate
+			if f.BitRate > br {
+				br = f.BitRate
+			}
+			pref := isPreferredCodec(u, f.Codec)
 			q := min(f.Width, f.Height)
-			if prev, exists := byQuality[q]; !exists || f.Bitrate > prev.bitrate {
-				byQuality[q] = option{Width: f.Width, Height: f.Height, Quality: q, Extension: "mp4", URL: f.URL, bitrate: f.Bitrate}
+			prev, exists := byQuality[q]
+			better := !exists || (pref && !prev.preferred) || (pref == prev.preferred && br > prev.bitrate)
+			if better {
+				byQuality[q] = option{
+					Width:     f.Width,
+					Height:    f.Height,
+					Quality:   q,
+					Extension: "mp4",
+					URL:       u.String(),
+					bitrate:   br,
+					preferred: pref,
+				}
 			}
 		}
 		if len(byQuality) > 1 {
@@ -215,4 +339,83 @@ func (a attachment) toMedia() media {
 		sort.Slice(item.Options, func(i, j int) bool { return item.Options[i].Quality > item.Options[j].Quality })
 	}
 	return item
+}
+
+type vmapDoc struct {
+	Extensions struct {
+		Extension []struct {
+			Amplify struct {
+				Content struct {
+					MediaFiles []struct {
+						URL string `xml:",chardata"`
+					} `xml:"MediaFiles>MediaFile"`
+					Variants []struct {
+						URL         string `xml:"url,attr"`
+						ContentType string `xml:"content_type,attr"`
+						BitRate     int    `xml:"bit_rate,attr"`
+					} `xml:"videoVariants>videoVariant"`
+				} `xml:"content"`
+			} `xml:"amplify"`
+		} `xml:"Extension"`
+	} `xml:"Extensions"`
+}
+
+func (s *server) fetchVMAP(ctx context.Context, rawURL, thumb string) (attachment, bool) {
+	u := cdnURL(rawURL, "video.twimg.com")
+	if u == nil || !strings.HasSuffix(u.Path, ".vmap") {
+		return attachment{}, false
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return attachment{}, false
+	}
+	req.Header.Set("User-Agent", userAgent)
+	res, err := s.client.Do(req)
+	if err != nil {
+		return attachment{}, false
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return attachment{}, false
+	}
+	body, err := io.ReadAll(io.LimitReader(res.Body, 256<<10))
+	if err != nil {
+		return attachment{}, false
+	}
+	return parseVMAP(body, thumb)
+}
+
+func parseVMAP(body []byte, thumb string) (attachment, bool) {
+	var doc vmapDoc
+	if err := xml.Unmarshal(body, &doc); err != nil {
+		return attachment{}, false
+	}
+	var formats []format
+	for _, ext := range doc.Extensions.Extension {
+		c := ext.Amplify.Content
+		for _, v := range c.Variants {
+			decoded, err := url.QueryUnescape(strings.TrimSpace(v.URL))
+			if err != nil {
+				decoded = strings.TrimSpace(v.URL)
+			}
+			formats = append(formats, format{
+				URL:         decoded,
+				Bitrate:     v.BitRate,
+				ContentType: v.ContentType,
+			})
+		}
+		for _, mf := range c.MediaFiles {
+			if raw := strings.TrimSpace(mf.URL); raw != "" {
+				formats = append(formats, format{URL: raw})
+			}
+		}
+	}
+	if len(formats) == 0 {
+		return attachment{}, false
+	}
+	return attachment{
+		Type:      "video",
+		Thumbnail: thumb,
+		Formats:   formats,
+	}, true
 }

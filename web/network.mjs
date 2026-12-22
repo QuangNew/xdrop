@@ -20,7 +20,7 @@ export async function requestWithTimeout(signal, read) {
   if (signal.aborted) throw signal.reason
   const attempt = new AbortController()
   const stop = () => attempt.abort()
-  const timer = setTimeout(stop, 23000)
+  const timer = setTimeout(stop, 26000)
   signal.addEventListener('abort', stop)
   window.addEventListener('offline', stop)
   try {
@@ -55,7 +55,7 @@ export function preparePosts(posts) {
   for (const {id} of posts) {
     if (prepared.has(id)) continue
     const controller = new AbortController()
-    const result = fetchPost(id, controller.signal).catch(() => null)
+    const result = fetchPost(id, controller.signal).then(r => (r.post ? r : null), () => null)
     prepared.set(id, { controller, result, expires: Date.now() + 60000 })
   }
 }
@@ -97,4 +97,13 @@ export async function readPost(id, signal, progress) {
     }
     throw new Error(result.error)
   }
+}
+
+export async function resolveShortLink(code, signal) {
+  return requestWithTimeout(signal, async attempt => {
+    const response = await fetch('/api/resolve/' + encodeURIComponent(code), { signal: attempt, cache: 'no-store' })
+    const data = await response.json()
+    if (response.ok && data.id && data.url) return data
+    return null
+  })
 }
