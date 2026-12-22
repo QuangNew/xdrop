@@ -1,50 +1,68 @@
 # XDrop
 
-Trang tải video, GIF và ảnh từ bài đăng công khai trên X (Twitter). Máy chủ Go nhúng sẵn toàn bộ giao diện, chạy bằng một tệp thực thi. Không cần Node.js, FFmpeg, cơ sở dữ liệu hay khóa API để chạy dịch vụ.
+[![CI](https://github.com/QuangNew/xdrop/actions/workflows/ci.yml/badge.svg)](https://github.com/QuangNew/xdrop/actions/workflows/ci.yml)
+[![Go 1.23+](https://img.shields.io/badge/Go-1.23%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## Chạy trên máy cá nhân
+Công cụ web tải **video, GIF và ảnh** từ bài đăng công khai trên **X (Twitter)**, đóng gói gọn trong **một tệp thực thi Go duy nhất** nhúng sẵn toàn bộ giao diện. Không cần Node.js, FFmpeg, cơ sở dữ liệu hay khóa API.
 
-Trên Windows x64, chạy `dist\xdrop.exe` rồi mở [http://127.0.0.1:8080](http://127.0.0.1:8080). Hoặc dùng Go 1.23 trở lên trong thư mục mã nguồn.
+---
+
+## Tính năng nổi bật
+
+- **Độ ổn định cao với pipeline 3 nguồn dự phòng tự động**:
+  - Nguồn chính `api.fxtwitter.com` kết hợp fallback song song qua **X Guest GraphQL** (`api.x.com`) và `api.vxtwitter.com`.
+  - Hỗ trợ bài đăng thường, nhiều video/ảnh hỗn hợp, **Retweet**, **Quote Tweet**, video nhúng trong **Card / Poll / Unified Card (`.vmap`)**, **X Article**, và bài gắn cờ nhạy cảm (`possibly_sensitive`).
+  - Tự ưu tiên codec tương thích rộng H.264 (`avc1`) khi có nhiều biến thể cùng độ phân giải; giữ ảnh ở chất lượng gốc (`orig`) và lưu GIF ở dạng MP4.
+- **Nhận diện link linh hoạt**:
+  - Hỗ trợ `x.com`, `twitter.com` (gồm `mobile.`, `m.`, `www.`, `/i/web/status/...`, `/i/status/...`), các domain chia sẻ phổ biến (`fxtwitter.com`, `vxtwitter.com`, `fixupx.com`, `fixvx.com`, `twittpr.com`, `xcancel.com`, `nitter.net`) và tự mở rộng link rút gọn `t.co`.
+- **Tải nhanh liên tục & lịch sử 3 media gần nhất (không database)**:
+  - Khi bật **Tải nhanh**, dán link vào sẽ tự động tải, **xóa trống ngay ô nhập** và chuyển tệp đã tải xuống mục **3 media gần nhất** để bạn dán liên tiếp không gián đoạn.
+  - Lịch sử 3 media gần nhất được lưu trực tiếp trong `localStorage` của trình duyệt (có thể chọn lại độ phân giải, tải lại hoặc xóa), hoàn toàn không lưu dữ liệu người dùng trên máy chủ.
+- **Truyền trực tiếp qua Service Worker & tiết kiệm tài nguyên**:
+  - Trên HTTPS/localhost, Service Worker stream trực tiếp từ `video.twimg.com` / `pbs.twimg.com` về máy người dùng (giảm băng thông server về 0), có chế độ `XDROP_DIRECT_ONLY=1` tối ưu cho Render Free hoặc dự phòng proxy theo luồng kèm `HTTP Range` trên VPS.
+
+---
+
+## Chạy cục bộ
+
+Yêu cầu **Go 1.23+** (không phụ thuộc thư viện ngoài):
 
 ```sh
+git clone https://github.com/QuangNew/xdrop.git
+cd xdrop
 go run .
 ```
 
-Đặt biến môi trường `ADDR` để thay địa chỉ lắng nghe. Mỗi lần sửa tệp trong `web/`, hãy khởi động lại bằng `go run .` hoặc biên dịch lại vì máy chủ nhúng các tệp này lúc biên dịch.
+Mở [http://127.0.0.1:8080](http://127.0.0.1:8080).
 
-## Cách tải
+### Biến môi trường
 
-- **Thông thường** — Dán liên kết, nhấn **Tải xuống**, chọn độ phân giải rồi tải từng tệp hoặc nhấn **Tải tất cả**. Trang bắt đầu tra cứu ngay khi dán để giảm thời gian chờ sau khi nhấn nút. Bước này chỉ đọc thông tin bài đăng và chưa tải video.
-- **Tải nhanh** — Bật công tắc, chọn chất lượng rồi nhấn **Dán** hoặc dán trực tiếp để tự tải.
-- **Thứ tự tải** — Trang đọc các bài đăng song song, sau đó tải từng tệp riêng theo thứ tự liên kết và thứ tự tệp trong bài. Trang chờ luồng dữ liệu của tệp hiện tại kết thúc trước khi yêu cầu tệp tiếp theo. Giữ tab mở và cho phép tải nhiều tệp khi trình duyệt hỏi. Trạng thái **Đã gửi** cho biết dữ liệu đã chuyển đến trình duyệt. Nếu trình duyệt chặn lưu, nhấn nút tải ở từng hàng còn thiếu.
-- **Chất lượng** — Mặc định ưu tiên 1080p, sau đó chọn bản cao nhất dưới 1080p. Nếu chỉ có các bản lớn hơn 1080p, chọn bản gần 1080p nhất. Hai lựa chọn còn lại dùng bản cao nhất hoặc thấp nhất. Độ phân giải tính theo cạnh ngắn nên video dọc 1080 × 1920 được tính là 1080p. Chỉ dùng các MP4 thực tế mà X cung cấp. Ảnh dùng kích thước gốc và GIF động của X được lưu ở dạng MP4.
-- **Nhiều liên kết** — Mỗi lượt nhận tối đa 5 mã bài đăng khác nhau và tối đa 4 tệp mỗi bài. Văn bản thừa và liên kết trùng bị loại ngay trên trình duyệt. Hỗ trợ dạng `x.com/user/status/…`, `twitter.com/user/status/…` và `x.com/i/web/status/…`. Nếu bài chỉ trích dẫn bài khác có media, ứng dụng dùng media của bài được trích dẫn.
-- **Clipboard trên điện thoại** — Nút Dán cần HTTPS hoặc localhost và quyền đọc clipboard. [Clipboard API](https://developer.mozilla.org/en-US/docs/Web/API/Clipboard/read) chỉ trả về các mục mà trình duyệt cung cấp. Trang không truy cập được lịch sử riêng của bàn phím. Nếu có 5 mục riêng lẻ, hãy tắt Tải nhanh, dán từng mục vào ô rồi nhấn Tải xuống. Khi bị từ chối quyền, nhấn giữ ô nhập và dùng Dán của hệ điều hành.
+| Biến | Mặc định | Mô tả |
+|---|---|---|
+| `ADDR` | `127.0.0.1:8080` | Địa chỉ lắng nghe HTTP (ví dụ `0.0.0.0:10000`). |
+| `XDROP_DIRECT_ONLY` | *(tắt)* | Đặt `1` để tắt đường proxy `/download/...`, chỉ tải trực tiếp từ CDN qua Service Worker (phù hợp gói miễn phí như Render Free). |
 
-## Mạng gián đoạn
+---
 
-Trong lúc đọc bài đăng, giữ tab mở để tự tiếp tục khi có mạng. Mỗi liên kết có trạng thái riêng. Nếu kết nối đổi mà trình duyệt vẫn báo online, trang tự thử lại tối đa 4 lần với thời gian chờ tăng dần. Lỗi tạm thời của dịch vụ nguồn được thử lại một lần. Bấm **Thử lại** ở hàng lỗi để chỉ đọc lại bài đó. Xóa ô nhập sẽ hủy chờ. Trang không lưu liên kết khi đóng hay tải lại tab.
+## Triển khai
 
-Khi đang offline, danh sách tải chờ đến khi có mạng. Nếu một tệp bị lỗi, các tệp sau vẫn được tải. Nhấn **Tải phần còn lại** để lấy các tệp chưa gửi thành công hoặc các tệp vừa thay đổi chất lượng. Nếu trang không xác nhận được trạng thái của lượt tải hiện tại, trang tạm dừng để bạn kiểm tra các tệp đã nhận. Sau khi trình duyệt nhận tệp, trình quản lý tải xuống của thiết bị phụ trách việc lưu. Máy chủ chuyển tiếp [HTTP Range](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Range_requests) để trình duyệt có thể tải tiếp nếu nguồn hỗ trợ.
+### 1. Render (Free Blueprint)
 
-## Triển khai VPS Linux
+Repo đã cấu hình sẵn [render.yaml](render.yaml) với `XDROP_DIRECT_ONLY=1`:
 
-Bản biên dịch sẵn `dist/xdrop-linux-amd64` dành cho Linux x86-64. Kiểm tra bằng `uname -m`. Nếu cần tự biên dịch, có thể chạy các lệnh sau trên máy phát triển để tiết kiệm RAM cho VPS. Đổi `amd64` thành `arm64` nếu VPS là AArch64.
+1. Trên [Render Dashboard](https://dashboard.render.com/), chọn **New → Blueprint** và kết nối repo này.
+2. Render sẽ tự build bằng `go build -trimpath -o xdrop .` và khởi chạy trên `0.0.0.0:$PORT`.
+
+### 2. VPS Linux (systemd + Caddy / Nginx)
+
+Biên dịch binary tĩnh không phụ thuộc CGO:
 
 ```sh
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/xdrop-linux-amd64 .
 ```
 
-Trên PowerShell, dùng các lệnh sau.
-
-```powershell
-$env:CGO_ENABLED = '0'
-$env:GOOS = 'linux'
-$env:GOARCH = 'amd64'
-go build -trimpath -ldflags="-s -w" -o dist/xdrop-linux-amd64 .
-```
-
-Chép thư mục `dist/` và `deploy/` lên VPS có systemd và chứng chỉ CA hệ thống. Từ thư mục cha, chạy các lệnh sau.
+Cài đặt service bằng các tệp mẫu trong [deploy/](deploy/):
 
 ```sh
 sudo install -m 755 dist/xdrop-linux-amd64 /usr/local/bin/xdrop
@@ -54,25 +72,44 @@ sudo systemctl enable --now xdrop
 curl -fsS http://127.0.0.1:8080/ -o /dev/null
 ```
 
-Để dùng từ điện thoại, trỏ tên miền về VPS và đặt dịch vụ sau reverse proxy có HTTPS. Nếu dùng Caddy, thêm khối trong [Caddyfile.example](deploy/Caddyfile.example) vào cấu hình, thay `download.example.com` bằng tên miền thật và chạy `sudo systemctl reload caddy`. Nếu dùng Nginx, chuyển tiếp đến `http://127.0.0.1:8080` và tắt `proxy_buffering` cho đường dẫn tải tệp. Để kiểm tra nhật ký, dùng `journalctl -u xdrop -n 50`.
+- Cấu hình [deploy/xdrop.service](deploy/xdrop.service) được tinh chỉnh sẵn cho VPS nhỏ (`1 vCPU`, `500 MB RAM` với `GOMAXPROCS=1`, `GOMEMLIMIT=128MiB`, `MemoryMax=224M`).
+- Dùng [deploy/Caddyfile.example](deploy/Caddyfile.example) (hoặc Nginx với `proxy_buffering off` cho `/download/`) để bật HTTPS cho nút Dán Clipboard và Service Worker.
 
-### Tài nguyên và giới hạn
+---
 
-- Cấu hình systemd dành cho VPS 1 vCPU, 500 MB RAM đặt `GOMAXPROCS=1`, ngưỡng mềm bộ nhớ Go `GOMEMLIMIT=128MiB` và giới hạn dịch vụ `MemoryMax=224M`.
-- Máy chủ nhận mã bài đăng và tra cứu các URL media theo chất lượng qua [API công khai của FxEmbed](https://github.com/FxEmbed/FxEmbed/blob/main/docs/src/content/docs/api/introduction.mdx). Thời gian tra cứu lần đầu phụ thuộc vào dịch vụ này. Các yêu cầu cùng mã dùng chung kết quả trong 10 phút, tối đa 256 bài.
-- Trên HTTPS hoặc localhost, [Service Worker](https://developer.mozilla.org/en-US/docs/Web/API/ServiceWorkerContainer/register) cho phép trình duyệt lấy tệp trực tiếp từ `video.twimg.com` và `pbs.twimg.com` theo luồng. Khi đường trực tiếp hoạt động, nội dung tệp không đi qua VPS.
-- Nếu trình duyệt chưa kích hoạt Service Worker, CDN từ chối yêu cầu trực tiếp hoặc chưa phản hồi trong 5 giây, VPS sẽ truyền tệp dự phòng theo luồng. Tối đa 10 lượt tra cứu và 12 lượt truyền dự phòng đồng thời trên máy chủ. VPS không lưu media trên đĩa. Sau khi luồng tệp đã bắt đầu, nếu bị gián đoạn, hãy kiểm tra trình quản lý tải xuống trước khi thử lại.
-- Không hỗ trợ tài khoản riêng tư, livestream, nội dung chỉ có HLS hoặc video nhúng từ dịch vụ khác. Chỉ tải nội dung bạn có quyền lưu.
+## Kiến trúc & Bảo mật
+
+```text
+├── main.go              # HTTP server, embed web/, in-flight dedupe & cache (10m, max 256)
+├── media.go             # Chuẩn hóa media, chọn codec/chất lượng, parser VMAP XML
+├── providers.go         # FxTwitter + X Guest GraphQL + VxTwitter + /api/resolve (t.co)
+├── download.go          # Proxy stream kèm HTTP Range & Content-Disposition
+├── transfer.go          # Theo dõi trạng thái hoàn tất luồng tải
+├── web/                 # Giao diện tĩnh nhúng trực tiếp vào binary (ES modules + SW)
+│   ├── app.js           # UI, hàng đợi tải tuần tự, chế độ Tải nhanh dán liên tục
+│   ├── history.mjs      # Lưu lịch sử 3 media gần nhất trong localStorage
+│   ├── links.mjs        # Trích xuất link X/Twitter, domain wrapper và t.co
+│   ├── network.mjs      # Timeout, retry khi mạng gián đoạn/đổi mạng
+│   ├── download.mjs     # Điều phối Service Worker / proxy & chờ SW sẵn sàng
+│   └── sw.js            # Stream trực tiếp từ CDN về trình quản lý tải xuống
+├── deploy/              # Mẫu systemd service & Caddyfile
+└── dev/                 # Bộ kiểm thử JS (links, history) & Playwright E2E
+```
+
+- **Chống SSRF & bảo vệ quyền riêng tư**: Chỉ cho phép host media chính thức (`video.twimg.com`, `pbs.twimg.com`), không tự theo redirect tùy ý, tôn trọng cờ tài khoản riêng tư (`protected`), đặt đầy đủ `Content-Security-Policy`, `Referrer-Policy: no-referrer` và `X-Content-Type-Options: nosniff`.
+- **Giới hạn**: Không hỗ trợ tài khoản riêng tư, livestream chỉ có HLS hoặc video từ dịch vụ ngoài. Chỉ tải nội dung bạn có quyền lưu trữ.
+
+---
 
 ## Kiểm thử
 
 ```sh
-go test ./...
 go vet ./...
-node --test dev/links.test.mjs
+go test -v ./...
+node --test dev/links.test.mjs dev/history.test.mjs
 ```
 
-Kiểm thử tương tác trong `dev/browser.cjs` dùng Playwright và Chromium trên máy phát triển. Khởi động ứng dụng, rồi chạy các lệnh dưới đây trong cửa sổ khác. Thử nghiệm dùng dữ liệu mô phỏng, bao gồm 5 liên kết, mất mạng khi đang tra cứu, thử lại khi đổi mạng, hủy tác vụ và tránh tải trùng.
+Kiểm thử trình duyệt E2E (tùy chọn, dùng dữ liệu mô phỏng với Playwright):
 
 ```sh
 npm install --no-save --no-package-lock playwright
@@ -81,4 +118,8 @@ node dev/browser.cjs
 node dev/direct.cjs
 ```
 
-Phông Inter được phân phối kèm [giấy phép OFL](web/fonts/OFL.txt).
+---
+
+## Giấy phép
+
+Mã nguồn phát hành theo giấy phép [MIT](LICENSE). Phông chữ Inter đi kèm [giấy phép OFL](web/fonts/OFL.txt).

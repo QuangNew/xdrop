@@ -1,0 +1,22 @@
+[Unit]
+Description=XDrop media downloader
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=true
+ExecStart=/usr/local/bin/xdrop
+Environment=ADDR=127.0.0.1:8080
+Environment=GOMAXPROCS=1
+Environment=GOMEMLIMIT=128MiB
+MemoryMax=224M
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target
