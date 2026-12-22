@@ -26,6 +26,7 @@
     <symbol id="slider" viewBox="0 0 24 24"><path d="M3 7h3m5 0h10M3 17h10m5 0h3"/><circle cx="8.5" cy="7" r="2.5"/><circle cx="15.5" cy="17" r="2.5"/></symbol>
     <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
     <symbol id="stack" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
   </svg>
   <div class="sky" aria-hidden="true">
@@ -86,6 +87,13 @@
       </div>
       <div id="list"></div>
     </section>
+    <section id="recent" class="panel" aria-label="3 media gần nhất" hidden>
+      <div class="result-header">
+        <h2 class="recent-title"><svg><use href="#history"/></svg>3 media gần nhất</h2>
+        <button type="button" id="clear-history">Xóa lịch sử</button>
+      </div>
+      <div id="recent-list"></div>
+    </section>
   </main>
 
   <dialog id="instructions" class="panel" aria-labelledby="guide-title">
@@ -99,8 +107,8 @@
       <li>Nhấn <b>Tải xuống</b>, chọn chất lượng rồi tải từng tệp hoặc nhấn <b>Tải tất cả</b> để tải lần lượt theo thứ tự liên kết.</li>
     </ol>
     <h3><svg class="bolt"><use href="#bolt"/></svg>Tải nhanh</h3>
-    <p>Bật công tắc để tự động tải từng tệp riêng ngay khi dán. Nếu trình duyệt hỏi, hãy cho phép tải nhiều tệp. Bạn cũng có thể nhấn nút tải cạnh từng tệp còn thiếu.</p>
-    <p>Mức mặc định ưu tiên 1080p, hoặc bản cao nhất dưới 1080p nếu có. Ảnh được lưu ở kích thước gốc. GIF trên X được lưu dưới dạng MP4.</p>
+    <p>Bật công tắc để tự động tải ngay khi dán, xóa trống ô nhập và chuyển tệp đã tải xuống mục <b>3 media gần nhất</b> để bạn có thể dán liên kết tiếp theo liên tục.</p>
+    <p>Lịch sử 3 media gần nhất được lưu trực tiếp trên trình duyệt của bạn (không lưu lên máy chủ). Mức mặc định ưu tiên 1080p, hoặc bản cao nhất dưới 1080p nếu có. Ảnh được lưu ở kích thước gốc và GIF được lưu dưới dạng MP4.</p>
     <p>Giữ tab mở để trang tiếp tục khi có mạng. Nếu một tệp bị ngắt, bạn có thể tải lại riêng tệp đó.</p>
     <p class="minor">Chỉ tải nội dung bạn có quyền lưu và sử dụng.</p>
   </dialog>

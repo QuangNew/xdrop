@@ -168,12 +168,19 @@ option { background: var(--input); }
 .message svg { width: 17px; height: 17px; }
 .message:has(svg.hide) { background: var(--panel); padding: 5px 12px; border-radius: 10px; }
 .error,.problem { color: var(--error); }
-#results { margin-top: 23px; padding: 17px 23px 9px; }
+#results,#recent { margin-top: 23px; padding: 17px 23px 9px; }
 .result-header { justify-content: space-between; gap: 6px; min-height: 32px; }
 h2 { font-size: 18px; font-weight: 700; letter-spacing: -.035em; }
-#all { font-size: 14px; color: var(--blue); min-height: 36px; }
+.recent-title { display: flex; align-items: center; gap: 8px; }
+.recent-title svg { width: 19px; height: 19px; color: var(--blue); }
+#all,#clear-history { font-size: 14px; color: var(--blue); min-height: 36px; }
+#clear-history { color: var(--muted); font-weight: 600; }
+#clear-history:hover { color: var(--error); }
 .file,.problem,.waiting { padding: 14px 0; border-top: 1px solid var(--subtle); }
-.slot:first-child { margin-top: 8px; }
+.slot:first-child,#recent-list { margin-top: 8px; }
+.remove { width: 32px; height: 32px; border-radius: 50%; color: var(--muted); flex: none; }
+.remove svg { width: 16px; height: 16px; }
+.remove:hover { color: var(--error); background: var(--subtle); }
 .waiting,.problem { font-size: 14px; }
 .problem { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .retry { color: var(--blue); flex: none; min-height: 36px; }
@@ -240,14 +247,17 @@ dialog p,dialog li { color: var(--secondary); margin-top: 8px; font-weight: 450;
   .quality svg,.quick svg { width: 16px; }
   .message { font-size: 13px; margin-top: 17px; }
   .message:not(:has(svg.hide)) { white-space: nowrap; }
-  #results { padding: 12px 15px 5px; margin-top: 15px; }
+  #results,#recent { padding: 12px 15px 5px; margin-top: 15px; }
   h2 { font-size: 16px; }
-  #all { font-size: 12px; gap: 4px; }
+  .recent-title { gap: 6px; }
+  .recent-title svg { width: 17px; height: 17px; }
+  #all,#clear-history { font-size: 12px; gap: 4px; }
   .file { gap: 8px; font-size: 13px; }
   .thumb { width: 50px; height: 46px; }
   .info span { font-size: 11px; }
   .save { padding: 0; width: 39px; }
   .save span { display: none; }
+  .remove { width: 28px; height: 28px; }
   .resolution { padding: 0 5px; font-size: 12px; }
 }
 @media (max-width: 375px) {

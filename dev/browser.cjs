@@ -1,0 +1,143 @@
+// Optional browser tests. Run against the Go server with Playwright installed.
+const { chromium } = require('playwright')
+const assert = require('node:assert/strict')
+const base = process.env.XDROP_BASE || 'http://127.0.0.1:8080'
+
+async function run(browser) {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true })
+  const page = await ctx.newPage()
+  page.setDefaultTimeout(9000)
+  const errors = []
+  const saves = []
+  const calls = new Map()
+  const transfers = new Map()
+  let inFlight = 0, peak = 0
+  page.on('pageerror', e => errors.push(e))
+  await page.route('**/api/posts/*', async route => {
+    const id = route.request().url().split('/').at(-1)
+    const attempt = 1 + (calls.get(id) || 0)
+    calls.set(id, attempt)
+    // Handover without an offline event, a missing post, and a gateway outage.
+    if (id === '2' && attempt === 1) return route.abort('connectionreset')
+    if (id === '3' && attempt === 1) return route.fulfill({ status: 404, json: { error: 'Bài đăng không tồn tại.' } })
+    if (id === '4' && attempt === 1) return route.fulfill({ status: 502, json: { error: 'Thử lại sau.' } })
+    if (id === '7' && attempt === 1) await new Promise(resolve => setTimeout(resolve, 2000))
+    const options = [2160, 1080, 720].map(quality => ({ quality, key: id + '/1/' + quality, extension: 'mp4' }))
+    return route.fulfill({ json: { id, author: 'example' + id, media: [{ type: 'video', options }] } })
+  })
+  await page.route('**/api/transfers/*', async route => {
+    const id = route.request().url().split('/').at(-1)
+    const status = await transfers.get(id)
+    return route.fulfill({ body: status || 'missing' })
+  })
+  await page.route('**/download/**', async route => {
+    const url = new URL(route.request().url())
+    const key = url.pathname.slice(10)
+    const fail = key.startsWith('13/') && !saves.includes(key)
+    saves.push(key)
+    peak = Math.max(peak, ++inFlight)
+    let finish
+    transfers.set(url.searchParams.get('transfer'), new Promise(resolve => { finish = resolve }))
+    await new Promise(resolve => setTimeout(resolve, key.startsWith('1/') ? 750 : 50))
+    if (fail) await route.fulfill({ status: 502, body: 'interrupted' })
+    else await route.fulfill({ headers: { 'Content-Disposition': 'attachment; filename=test.bin' }, body: 'test' })
+    --inFlight
+    finish(fail ? 'failed' : 'sent')
+  })
+  await page.goto(base)
+  const paste = text => page.evaluate(value => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', value)
+    document.querySelector('#links').dispatchEvent(new ClipboardEvent('paste', { bubbles: true, clipboardData }))
+  }, text)
+  const post = id => 'https://x.com/i/status/' + id
+  const save = async action => {
+    await Promise.all([page.waitForEvent('download'), action()])
+    await page.waitForSelector('.save:disabled', { state: 'detached' })
+  }
+  await page.check('#quick')
+  await save(() => paste(['ignore', post(1), post(1), 'https://example.org/', ...[2,3,4,5,6].map(post)].join('\n')))
+  assert.deepEqual(saves, ['1/1/1080', '2/1/1080', '4/1/1080', '5/1/1080'])
+  assert.equal(calls.size, 5)
+  assert.equal(calls.get('1'), 1)
+  assert.equal(calls.get('2'), 2)
+  assert.equal(calls.get('3'), 1)
+  assert.equal(calls.get('4'), 2)
+  assert.equal(await page.inputValue('#links'), '')
+  assert.equal(await page.locator('#recent .file').count(), 3)
+  await save(() => page.click('.retry'))
+  assert.equal(saves[4], '3/1/1080')
+  assert.equal(await page.locator('#recent .file').count(), 3)
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  console.log('PASS five posts, handover, gateway retry, quick clear + recent 3 history')
+
+  const request = page.waitForRequest('**/api/posts/7')
+  await paste(post(7))
+  await request
+  await ctx.setOffline(true)
+  await page.getByText(/Mất kết nối/).first().waitFor()
+  assert.equal(await page.inputValue('#links'), '')
+  await save(() => ctx.setOffline(false))
+  assert.equal(saves[5], '7/1/1080')
+  assert.equal(calls.get('7'), 2)
+  console.log('PASS offline in flight, reconnect and auto-save once')
+
+  await ctx.setOffline(true)
+  await paste(post(8))
+  await page.waitForSelector('.waiting')
+  await page.uncheck('#quick')
+  await page.fill('#links', post(8))
+  await page.click('#clear')
+  await ctx.setOffline(false)
+  await page.waitForTimeout(200)
+  assert(!calls.has('8'))
+  assert.equal(saves.length, 6)
+  await page.uncheck('#quick')
+  await paste(post(9))
+  await page.click('#submit')
+  await page.waitForSelector('.save')
+  await ctx.setOffline(true)
+  await page.click('.save')
+  assert(await page.isDisabled('.save'))
+  await save(() => ctx.setOffline(false))
+  assert.equal(saves[6], '9/1/1080')
+  assert.equal(saves.length, 7)
+  await page.check('#quick')
+  await ctx.setOffline(true)
+  await paste(post(10))
+  await paste(post(11))
+  await save(() => ctx.setOffline(false))
+  assert.deepEqual(saves.slice(7), ['10/1/1080','11/1/1080'])
+  await page.uncheck('#quick')
+  await paste([12,13,14].map(post).join('\n'))
+  await page.click('#submit')
+  await page.waitForSelector('#all:enabled')
+  await page.locator('.resolution').last().selectOption('14/1/720')
+  await save(() => page.click('#all'))
+  assert.deepEqual(saves.slice(9), ['12/1/1080','13/1/1080','14/1/720'])
+  assert.equal(await page.innerText('#all-label'), 'Tải phần còn lại')
+  await save(() => page.click('#all'))
+  assert.deepEqual(saves.slice(12), ['13/1/1080'])
+  await paste([15,16].map(post).join('\n'))
+  await page.click('#submit')
+  await page.waitForSelector('#all:enabled')
+  const first = page.waitForRequest('**/download/15/**')
+  await page.click('#all')
+  await first
+  await ctx.setOffline(true)
+  await page.waitForTimeout(400)
+  assert.deepEqual(saves.slice(13), ['15/1/1080'])
+  await save(() => ctx.setOffline(false))
+  assert.deepEqual(saves.slice(13), ['15/1/1080','16/1/1080'])
+  assert.equal(peak, 1)
+  console.log('PASS sequential quick and manual transfers, blocked middle file retried separately')
+  assert.deepEqual(errors, [])
+  console.log('PASS cancellation, manual save queued offline and no page errors')
+}
+
+chromium.launch().then(async browser => {
+  try { await run(browser) } finally { await browser.close() }
+}).catch(e => {
+  console.error(e)
+  process.exitCode = 1
+})
