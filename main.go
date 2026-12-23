@@ -39,6 +39,8 @@ type server struct {
 	guestMu    sync.Mutex
 	guestToken string
 	guestExp   time.Time
+	tikwmMu    sync.Mutex
+	tikwmLast  time.Time
 }
 
 func newServer() *server {
@@ -60,7 +62,7 @@ func newServer() *server {
 
 // Share in-flight requests as well as recent results between lookups and downloads.
 func (s *server) lookup(ctx context.Context, id string) (*post, error) {
-	if !postID.MatchString(id) {
+	if !isValidPostKey(id) {
 		return nil, errUnavailable
 	}
 	s.mu.Lock()
@@ -192,6 +194,7 @@ func (s *server) handler() http.Handler {
 		panic(err)
 	}
 	mux.HandleFunc("GET /api/posts/{id}", s.api)
+	mux.HandleFunc("GET /api/resolve", s.resolveURL)
 	mux.HandleFunc("GET /api/resolve/{code}", s.resolveShort)
 	if !s.directOnly {
 		mux.HandleFunc("GET /download/{id}/{index}/{quality}", s.download)
@@ -200,7 +203,7 @@ func (s *server) handler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' https://video.twimg.com https://pbs.twimg.com; img-src 'self' https://pbs.twimg.com; object-src 'none'; base-uri 'none'; frame-ancestors 'self'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; connect-src 'self' https://video.twimg.com https://pbs.twimg.com https://*.fbcdn.net https://*.cdninstagram.com https://cdninstagram.com https://*.tiktokcdn.com https://*.tiktokcdn-us.com https://*.tiktokcdn-eu.com https://*.tiktokcdn-in.com https://*.tiktokcdn-asia.com https://*.tiktokv.com https://*.tiktokv.us https://*.byteoversea.com https://*.ibyteimg.com https://*.ibytedtos.com https://*.muscdn.com https://*.tikwm.com; img-src 'self' https://pbs.twimg.com https://*.fbcdn.net https://*.cdninstagram.com https://cdninstagram.com https://*.tiktokcdn.com https://*.tiktokcdn-us.com https://*.tiktokcdn-eu.com https://*.tiktokcdn-in.com https://*.tiktokcdn-asia.com https://*.tiktokv.com https://*.tiktokv.us https://*.byteoversea.com https://*.ibyteimg.com https://*.ibytedtos.com https://*.muscdn.com https://*.tikwm.com; object-src 'none'; base-uri 'none'; frame-ancestors 'self'")
 		mux.ServeHTTP(w, r)
 	})
 }

@@ -4,23 +4,24 @@
 [![Go 1.23+](https://img.shields.io/badge/Go-1.23%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Công cụ web tải **video, GIF và ảnh** từ bài đăng công khai trên **X (Twitter)**, đóng gói gọn trong **một tệp thực thi Go duy nhất** nhúng sẵn toàn bộ giao diện. Không cần Node.js, FFmpeg, cơ sở dữ liệu hay khóa API.
+Công cụ web tải **video, GIF và ảnh** từ bài đăng công khai trên **X (Twitter), TikTok, Instagram và Facebook**, đóng gói gọn trong **một tệp thực thi Go duy nhất** nhúng sẵn toàn bộ giao diện. Không cần Node.js, FFmpeg, yt-dlp, cơ sở dữ liệu hay khóa API.
 
 ---
 
 ## Tính năng nổi bật
 
-- **Độ ổn định cao với pipeline 3 nguồn dự phòng tự động**:
-  - Nguồn chính `api.fxtwitter.com` kết hợp fallback song song qua **X Guest GraphQL** (`api.x.com`) và `api.vxtwitter.com`.
-  - Hỗ trợ bài đăng thường, nhiều video/ảnh hỗn hợp, **Retweet**, **Quote Tweet**, video nhúng trong **Card / Poll / Unified Card (`.vmap`)**, **X Article**, và bài gắn cờ nhạy cảm (`possibly_sensitive`).
-  - Tự ưu tiên codec tương thích rộng H.264 (`avc1`) khi có nhiều biến thể cùng độ phân giải; giữ ảnh ở chất lượng gốc (`orig`) và lưu GIF ở dạng MP4.
-- **Nhận diện link linh hoạt**:
-  - Hỗ trợ `x.com`, `twitter.com` (gồm `mobile.`, `m.`, `www.`, `/i/web/status/...`, `/i/status/...`), các domain chia sẻ phổ biến (`fxtwitter.com`, `vxtwitter.com`, `fixupx.com`, `fixvx.com`, `twittpr.com`, `xcancel.com`, `nitter.net`) và tự mở rộng link rút gọn `t.co`.
+- **Hỗ trợ 4 nền tảng qua link CDN trực tiếp (không cần FFmpeg / yt-dlp)**:
+  - **X (Twitter)**: Pipeline 3 nguồn dự phòng tự động (`api.fxtwitter.com` + fallback song song **X Guest GraphQL** & `api.vxtwitter.com`) — hỗ trợ video nhiều độ phân giải, GIF, ảnh gốc, Retweet, Quote Tweet, Card/Poll/Unified Card (`.vmap`), X Article và bài gắn cờ nhạy cảm (`possibly_sensitive`).
+  - **TikTok**: Video không watermark (HD + SD), bài đăng ảnh (Photo Mode slideshow), tự fallback giữa `tikwm.com` và `tnktok.com` (FixTok).
+  - **Instagram**: Reels, video bài đăng và ảnh công khai qua `fxinstagram.com` + fallback `kkinstagram.com`, tự nhận diện định dạng chuyển đổi `stp=dst-jpg/webp` và thông số `efg`.
+  - **Facebook**: Trích xuất trực tiếp từ HTML Relay JSON (không qua API trung gian thứ ba), hỗ trợ Reels, Watch, Video trang công khai (HD + SD kèm âm thanh) và link rút gọn `fb.watch` / `facebook.com/share/`.
+- **Nhận diện link & mở rộng liên kết rút gọn linh hoạt**:
+  - Hỗ trợ đầy đủ URL chuẩn, domain chia sẻ (`fxtwitter`, `vxtwitter`, `fixupx`, `fixvx`, `xcancel`, `nitter`, `tnktok`, `fxinstagram`, `kkinstagram`) và tự mở rộng liên kết rút gọn qua `/api/resolve` (`t.co`, `vt.tiktok.com`, `vm.tiktok.com`, `tiktok.com/t/`, `fb.watch`, `facebook.com/share/`, `instagram.com/share/`).
 - **Tải nhanh liên tục & lịch sử 10 media gần nhất (không database)**:
   - Khi bật **Tải nhanh**, dán link vào sẽ tự động tải, **xóa trống ngay ô nhập** và chuyển tệp đã tải xuống mục **10 media gần nhất** để bạn dán liên tiếp không gián đoạn.
   - Lịch sử 10 media gần nhất được lưu trực tiếp trong `localStorage` của trình duyệt (có thể chọn lại độ phân giải, tải lại hoặc xóa), hoàn toàn không lưu dữ liệu người dùng trên máy chủ.
 - **Truyền trực tiếp qua Service Worker & tiết kiệm tài nguyên**:
-  - Trên HTTPS/localhost, Service Worker stream trực tiếp từ `video.twimg.com` / `pbs.twimg.com` về máy người dùng (giảm băng thông server về 0), có chế độ `XDROP_DIRECT_ONLY=1` tối ưu cho Render Free hoặc dự phòng proxy theo luồng kèm `HTTP Range` trên VPS.
+  - Trên HTTPS/localhost, Service Worker stream trực tiếp từ CDN chính thức (`twimg.com`, `fbcdn.net`, `cdninstagram.com`, `tiktokcdn*.com` — đều hỗ trợ `Access-Control-Allow-Origin: *`) về máy người dùng với băng thông server gần như bằng 0; hỗ trợ chế độ `XDROP_DIRECT_ONLY=1` cho Render Free hoặc dự phòng proxy kèm `HTTP Range` trên VPS.
 
 ---
 
@@ -82,7 +83,8 @@ curl -fsS http://127.0.0.1:8080/ -o /dev/null
 ```text
 ├── main.go              # HTTP server, embed web/, in-flight dedupe & cache (10m, max 256)
 ├── media.go             # Chuẩn hóa media, chọn codec/chất lượng, parser VMAP XML
-├── providers.go         # FxTwitter + X Guest GraphQL + VxTwitter + /api/resolve (t.co)
+├── providers.go         # X/Twitter: FxTwitter + X Guest GraphQL + VxTwitter + /api/resolve/{code}
+├── platforms.go         # TikTok, Instagram, Facebook + /api/resolve (shortlinks đa nền tảng)
 ├── download.go          # Proxy stream kèm HTTP Range & Content-Disposition
 ├── transfer.go          # Theo dõi trạng thái hoàn tất luồng tải
 ├── web/                 # Giao diện tĩnh nhúng trực tiếp vào binary (ES modules + SW)
@@ -96,8 +98,8 @@ curl -fsS http://127.0.0.1:8080/ -o /dev/null
 └── dev/                 # Bộ kiểm thử JS (links, history) & Playwright E2E
 ```
 
-- **Chống SSRF & bảo vệ quyền riêng tư**: Chỉ cho phép host media chính thức (`video.twimg.com`, `pbs.twimg.com`), không tự theo redirect tùy ý, tôn trọng cờ tài khoản riêng tư (`protected`), đặt đầy đủ `Content-Security-Policy`, `Referrer-Policy: no-referrer` và `X-Content-Type-Options: nosniff`.
-- **Giới hạn**: Không hỗ trợ tài khoản riêng tư, livestream chỉ có HLS hoặc video từ dịch vụ ngoài. Chỉ tải nội dung bạn có quyền lưu trữ.
+- **Chống SSRF & bảo vệ quyền riêng tư**: Chỉ cho phép các host CDN chính thức (`video.twimg.com`, `pbs.twimg.com`, `*.fbcdn.net`, `*.cdninstagram.com`, `*.tiktokcdn*.com`...), kiểm tra lại host sau mọi redirect, tôn trọng tài khoản riêng tư (`protected`), đặt đầy đủ `Content-Security-Policy`, `Referrer-Policy: no-referrer` và `X-Content-Type-Options: nosniff`.
+- **Giới hạn**: Không hỗ trợ tài khoản riêng tư, livestream chỉ có HLS hoặc YouTube (YouTube không cấp header CORS, khóa link theo IP máy chủ và tách riêng video/âm thanh từ 480p trở lên nên bắt buộc dùng FFmpeg/yt-dlp). Chỉ tải nội dung bạn có quyền lưu trữ.
 
 ---
 

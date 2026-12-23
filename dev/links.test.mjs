@@ -63,3 +63,29 @@ test('extract links from embed wrappers, punctuation prefixes, fragments and t.c
   assert.deepEqual(shorts.map(s => s.code), ['D68z4K2wq7', 'AbCd123456'])
   assert.deepEqual(parseShortLinks('https://not-t.co/D68z4K2wq7'), [])
 })
+
+test('extract links and shortlinks from TikTok, Instagram, and Facebook', () => {
+  const posts = parseLinks([
+    'https://www.tiktok.com/@tiktok/video/7106594312292453675',
+    'https://www.instagram.com/reel/DfU6TY0IdQT/?igsh=abc',
+    'https://www.facebook.com/reel/1595816185633783',
+    'https://www.facebook.com/watch/?v=10155529876156509',
+    'https://www.tiktok.com/@user/photo/7695401554454596886',
+  ].join('\n'))
+  assert.deepEqual(posts.map(p => p.id), [
+    'tt_7106594312292453675',
+    'ig_DfU6TY0IdQT',
+    'fb_1595816185633783',
+    'fb_10155529876156509',
+    'tt_7695401554454596886',
+  ])
+
+  const shorts = parseShortLinks([
+    'https://vt.tiktok.com/ZSNabc123/',
+    'https://fb.watch/HxPu0fSyeH/',
+    'https://www.facebook.com/share/v/1M7F5z8XgT/',
+    'https://www.instagram.com/share/reel/BAtest12345/',
+  ].join('\n'))
+  assert.equal(shorts.length, 4)
+  assert.equal(parseLinks('https://www.instagram.com/share/reel/BAtest12345/').length, 0)
+})

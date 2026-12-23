@@ -23,14 +23,21 @@ const (
 
 var (
 	postID         = regexp.MustCompile(`^[1-9][0-9]{0,19}$`)
+	ttPostKey      = regexp.MustCompile(`^tt_[1-9][0-9]{4,24}$`)
+	igPostKey      = regexp.MustCompile(`^ig_[A-Za-z0-9_-]{5,40}$`)
+	fbPostKey      = regexp.MustCompile(`^fb_[1-9][0-9]{4,24}$`)
 	dimensions     = regexp.MustCompile(`/(\d{2,5})x(\d{2,5})/`)
 	errUnavailable = errors.New("Bài đăng không tồn tại hoặc không công khai.")
 	errEmpty       = errors.New("Bài đăng này không có video, ảnh hoặc GIF có thể tải.")
-	errProvider    = errors.New("Không lấy được dữ liệu từ X. Vui lòng thử lại sau.")
+	errProvider    = errors.New("Không lấy được dữ liệu từ nền tảng. Vui lòng thử lại sau.")
 	errBusy        = errors.New("Có quá nhiều yêu cầu. Vui lòng thử lại sau ít giây.")
 	errFile        = errors.New("Không tải được tệp này. Hãy tải lại thông tin bài đăng.")
 	errProtected   = errors.New("protected")
 )
+
+func isValidPostKey(id string) bool {
+	return postID.MatchString(id) || ttPostKey.MatchString(id) || igPostKey.MatchString(id) || fbPostKey.MatchString(id)
+}
 
 type post struct {
 	ID     string  `json:"id"`
@@ -137,6 +144,14 @@ func (a *articleData) toAttachments() []attachment {
 }
 
 func (s *server) fetchPost(ctx context.Context, id string) (*post, error) {
+	switch {
+	case strings.HasPrefix(id, "tt_"):
+		return s.fetchTikTok(ctx, id, strings.TrimPrefix(id, "tt_"))
+	case strings.HasPrefix(id, "ig_"):
+		return s.fetchInstagram(ctx, id, strings.TrimPrefix(id, "ig_"))
+	case strings.HasPrefix(id, "fb_"):
+		return s.fetchFacebook(ctx, id, strings.TrimPrefix(id, "fb_"))
+	}
 	// 1. Primary: FxTwitter (fast, Cloudflare-cached, multi-resolution).
 	fxCtx, fxCancel := context.WithTimeout(ctx, 8*time.Second)
 	p, fxErr := s.fetchFxTwitter(fxCtx, id)
@@ -240,14 +255,61 @@ func cdnURL(raw, host string) *url.URL {
 	return u
 }
 
+func isAllowedMediaHost(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	if h == "" || strings.Contains(h, ":") {
+		return false
+	}
+	switch h {
+	case "video.twimg.com", "pbs.twimg.com", "cdninstagram.com":
+		return true
+	}
+	for _, suffix := range []string{
+		".fbcdn.net",
+		".cdninstagram.com",
+		".tiktokcdn.com",
+		".tiktokcdn-us.com",
+		".tiktokcdn-eu.com",
+		".tiktokcdn-in.com",
+		".tiktokcdn-asia.com",
+		".tiktokv.com",
+		".tiktokv.us",
+		".byteoversea.com",
+		".ibyteimg.com",
+		".ibytedtos.com",
+		".muscdn.com",
+		".tikwm.com",
+	} {
+		if strings.HasSuffix(h, suffix) && len(h) > len(suffix) {
+			return true
+		}
+	}
+	return false
+}
+
+func allowedMediaURL(raw string) *url.URL {
+	raw = strings.TrimSpace(raw)
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.User != nil || len(raw) > 4096 || !isAllowedMediaHost(u.Host) {
+		return nil
+	}
+	return u
+}
+
+func isAllowedMediaURL(raw string) bool {
+	return allowedMediaURL(raw) != nil
+}
+
 func thumbnail(raw string) string {
-	u := cdnURL(raw, "pbs.twimg.com")
+	u := allowedMediaURL(raw)
 	if u == nil {
 		return ""
 	}
-	q := u.Query()
-	q.Set("name", "small")
-	u.RawQuery = q.Encode()
+	if u.Host == "pbs.twimg.com" {
+		q := u.Query()
+		q.Set("name", "small")
+		u.RawQuery = q.Encode()
+	}
 	return u.String()
 }
 

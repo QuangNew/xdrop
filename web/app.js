@@ -224,12 +224,12 @@ async function expandShortLinks(text, submit, auto) {
   if (auto) {
     field.value = ''
     syncField()
-    notice('Đang mở rộng liên kết t.co… Bạn có thể dán tiếp liên kết khác.')
-    const resolved = await Promise.all(shorts.map(s => resolveShortLink(s.code, new AbortController().signal).catch(() => null)))
+    notice('Đang mở rộng liên kết rút gọn… Bạn có thể dán tiếp liên kết khác.')
+    const resolved = await Promise.all(shorts.map(s => resolveShortLink(s, new AbortController().signal).catch(() => null)))
     const urls = resolved.filter(Boolean).map(r => r.url)
     const posts = urls.length ? parseLinks(urls.join('\n')) : []
     if (!posts.length) {
-      notice('Không tìm thấy liên kết bài đăng X hoặc Twitter.', true)
+      notice('Không tìm thấy liên kết hợp lệ từ X, TikTok, Instagram hoặc Facebook.', true)
       return
     }
     submitQuick(posts)
@@ -238,17 +238,17 @@ async function expandShortLinks(text, submit, auto) {
   resolveController?.abort()
   resolveController = new AbortController()
   const { signal } = resolveController
-  notice('Đang mở rộng liên kết t.co…')
-  const resolved = await Promise.all(shorts.map(s => resolveShortLink(s.code, signal).catch(() => null)))
+  notice('Đang mở rộng liên kết rút gọn…')
+  const resolved = await Promise.all(shorts.map(s => resolveShortLink(s, signal).catch(() => null)))
   if (signal.aborted) return
   const urls = resolved.filter(Boolean).map(r => r.url)
   if (!urls.length) {
-    notice('Không tìm thấy liên kết bài đăng X hoặc Twitter.', true)
+    notice('Không tìm thấy liên kết hợp lệ từ X, TikTok, Instagram hoặc Facebook.', true)
     return
   }
   const posts = parseLinks(urls.join('\n'))
   if (!posts.length) {
-    notice('Không tìm thấy liên kết bài đăng X hoặc Twitter.', true)
+    notice('Không tìm thấy liên kết hợp lệ từ X, TikTok, Instagram hoặc Facebook.', true)
     return
   }
   field.value = posts.map(p => p.url).join('\n')
@@ -276,7 +276,7 @@ function paste(text) {
       field.value = ''
       syncField()
     }
-    notice('Không tìm thấy liên kết bài đăng X hoặc Twitter.', true)
+    notice('Không tìm thấy liên kết hợp lệ từ X, TikTok, Instagram hoặc Facebook.', true)
     return
   }
   if (quick.checked) {
@@ -331,7 +331,7 @@ $('form').onsubmit = e => {
       expandShortLinks(field.value, true, quick.checked)
       return
     }
-    notice('Hãy dán liên kết bài đăng từ x.com hoặc twitter.com.', true)
+    notice('Hãy dán liên kết bài đăng từ X, TikTok, Instagram hoặc Facebook.', true)
     field.focus()
     return
   }

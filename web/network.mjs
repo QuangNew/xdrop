@@ -99,9 +99,13 @@ export async function readPost(id, signal, progress) {
   }
 }
 
-export async function resolveShortLink(code, signal) {
+export async function resolveShortLink(target, signal) {
+  const rawUrl = typeof target === 'string'
+    ? (target.startsWith('http') ? target : 'https://t.co/' + target)
+    : target?.url
+  if (!rawUrl) return null
   return requestWithTimeout(signal, async attempt => {
-    const response = await fetch('/api/resolve/' + encodeURIComponent(code), { signal: attempt, cache: 'no-store' })
+    const response = await fetch('/api/resolve?url=' + encodeURIComponent(rawUrl), { signal: attempt, cache: 'no-store' })
     const data = await response.json()
     if (response.ok && data.id && data.url) return data
     return null
