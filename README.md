@@ -16,9 +16,9 @@ Công cụ web tải **video, GIF và ảnh** từ bài đăng công khai trên 
   - Tự ưu tiên codec tương thích rộng H.264 (`avc1`) khi có nhiều biến thể cùng độ phân giải; giữ ảnh ở chất lượng gốc (`orig`) và lưu GIF ở dạng MP4.
 - **Nhận diện link linh hoạt**:
   - Hỗ trợ `x.com`, `twitter.com` (gồm `mobile.`, `m.`, `www.`, `/i/web/status/...`, `/i/status/...`), các domain chia sẻ phổ biến (`fxtwitter.com`, `vxtwitter.com`, `fixupx.com`, `fixvx.com`, `twittpr.com`, `xcancel.com`, `nitter.net`) và tự mở rộng link rút gọn `t.co`.
-- **Tải nhanh liên tục & lịch sử 3 media gần nhất (không database)**:
-  - Khi bật **Tải nhanh**, dán link vào sẽ tự động tải, **xóa trống ngay ô nhập** và chuyển tệp đã tải xuống mục **3 media gần nhất** để bạn dán liên tiếp không gián đoạn.
-  - Lịch sử 3 media gần nhất được lưu trực tiếp trong `localStorage` của trình duyệt (có thể chọn lại độ phân giải, tải lại hoặc xóa), hoàn toàn không lưu dữ liệu người dùng trên máy chủ.
+- **Tải nhanh liên tục & lịch sử 10 media gần nhất (không database)**:
+  - Khi bật **Tải nhanh**, dán link vào sẽ tự động tải, **xóa trống ngay ô nhập** và chuyển tệp đã tải xuống mục **10 media gần nhất** để bạn dán liên tiếp không gián đoạn.
+  - Lịch sử 10 media gần nhất được lưu trực tiếp trong `localStorage` của trình duyệt (có thể chọn lại độ phân giải, tải lại hoặc xóa), hoàn toàn không lưu dữ liệu người dùng trên máy chủ.
 - **Truyền trực tiếp qua Service Worker & tiết kiệm tài nguyên**:
   - Trên HTTPS/localhost, Service Worker stream trực tiếp từ `video.twimg.com` / `pbs.twimg.com` về máy người dùng (giảm băng thông server về 0), có chế độ `XDROP_DIRECT_ONLY=1` tối ưu cho Render Free hoặc dự phòng proxy theo luồng kèm `HTTP Range` trên VPS.
 
@@ -87,7 +87,7 @@ curl -fsS http://127.0.0.1:8080/ -o /dev/null
 ├── transfer.go          # Theo dõi trạng thái hoàn tất luồng tải
 ├── web/                 # Giao diện tĩnh nhúng trực tiếp vào binary (ES modules + SW)
 │   ├── app.js           # UI, hàng đợi tải tuần tự, chế độ Tải nhanh dán liên tục
-│   ├── history.mjs      # Lưu lịch sử 3 media gần nhất trong localStorage
+│   ├── history.mjs      # Lưu lịch sử 10 media gần nhất trong localStorage
 │   ├── links.mjs        # Trích xuất link X/Twitter, domain wrapper và t.co
 │   ├── network.mjs      # Timeout, retry khi mạng gián đoạn/đổi mạng
 │   ├── download.mjs     # Điều phối Service Worker / proxy & chờ SW sẵn sàng

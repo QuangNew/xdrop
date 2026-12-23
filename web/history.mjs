@@ -1,5 +1,5 @@
 export const HISTORY_KEY = 'xdrop.recent'
-export const MAX_HISTORY = 3
+export const MAX_HISTORY = 10
 
 function validOption(opt) {
   return Boolean(

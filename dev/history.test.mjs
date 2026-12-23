@@ -29,29 +29,32 @@ const makeItem = (id, idx = 1, savedAt = id) => ({
   savedAt
 })
 
-test('keep at most 3 most recent media items in newest-first order and deduplicate by uid', () => {
-  assert.equal(MAX_HISTORY, 3)
+test('keep at most 10 most recent media items in newest-first order and deduplicate by uid', () => {
+  assert.equal(MAX_HISTORY, 10)
   let list = []
-  list = pushHistory(list, makeItem(1))
-  list = pushHistory(list, makeItem(2))
-  list = pushHistory(list, makeItem(3))
-  list = pushHistory(list, makeItem(4))
-  assert.deepEqual(list.map(x => x.uid), ['4/1', '3/1', '2/1'])
+  for (let i = 1; i <= 12; i++) list = pushHistory(list, makeItem(i))
+  assert.deepEqual(
+    list.map(x => x.uid),
+    ['12/1', '11/1', '10/1', '9/1', '8/1', '7/1', '6/1', '5/1', '4/1', '3/1']
+  )
 
   // Re-adding an existing item bumps it to the top without duplicating.
-  list = pushHistory(list, { ...makeItem(2, 1, 999), selectedKey: '2/1/720' })
-  assert.deepEqual(list.map(x => x.uid), ['2/1', '4/1', '3/1'])
-  assert.equal(list[0].selectedKey, '2/1/720')
+  list = pushHistory(list, { ...makeItem(5, 1, 999), selectedKey: '5/1/720' })
+  assert.equal(list.length, 10)
+  assert.equal(list[0].uid, '5/1')
+  assert.equal(list[0].selectedKey, '5/1/720')
 
-  list = removeHistory(list, '4/1')
-  assert.deepEqual(list.map(x => x.uid), ['2/1', '3/1'])
+  list = removeHistory(list, '12/1')
+  assert.equal(list.length, 9)
+  assert.ok(!list.some(x => x.uid === '12/1'))
 })
 
 test('persist and sanitize history in localStorage without a database', () => {
   const storage = memoryStorage()
-  const saved = saveHistory([makeItem(10), makeItem(20), makeItem(30), makeItem(40)], storage)
-  assert.deepEqual(saved.map(x => x.uid), ['10/1', '20/1', '30/1'])
-  assert.deepEqual(loadHistory(storage).map(x => x.uid), ['10/1', '20/1', '30/1'])
+  const items = Array.from({ length: 12 }, (_, i) => makeItem(10 + i))
+  const saved = saveHistory(items, storage)
+  assert.equal(saved.length, 10)
+  assert.deepEqual(loadHistory(storage).map(x => x.uid), saved.map(x => x.uid))
 
   // Corrupt or invalid entries are safely ignored.
   storage.setItem(HISTORY_KEY, 'not-json')

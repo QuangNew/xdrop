@@ -72,7 +72,7 @@ quality.onchange = () => {
 quick.onchange = () => {
   save('quick', quick.checked)
   if (batch?.pending && !quick.checked) batch.auto = false
-  notice(quick.checked ? 'Dán liên kết để tự tải, tự xóa ô nhập và lưu vào 3 media gần nhất.' : baseHint)
+  notice(quick.checked ? 'Dán liên kết để tự tải, tự xóa ô nhập và lưu vào 10 media gần nhất.' : baseHint)
 }
 
 function fitLinks() {
@@ -117,7 +117,7 @@ $('clear').onclick = () => {
   field.focus()
 }
 
-// --- Recent 3 media history (localStorage only, no database) ---
+// --- Recent 10 media history (localStorage only, no database) ---
 
 function historyRecord(file, key) {
   return {
@@ -494,7 +494,7 @@ async function runQueue() {
   } else if (batchFailed) {
     notice('Hãy kiểm tra mục tải xuống và nhấn Tải ở tệp còn thiếu.', true)
   } else if (movedQuick > 0 && !batch) {
-    notice('Đã tải xong và chuyển vào 3 media gần nhất. Có thể dán tiếp liên kết mới.')
+    notice('Đã tải xong và chuyển vào 10 media gần nhất. Có thể dán tiếp liên kết mới.')
   } else if (position > 0) {
     notice(position > 1 ? 'Đã gửi từng tệp. Nếu trình duyệt chặn, hãy nhấn Tải ở tệp còn thiếu.' : 'Đã gửi tệp đến trình duyệt.')
   }
